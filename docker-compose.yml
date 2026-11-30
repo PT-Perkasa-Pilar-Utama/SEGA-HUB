@@ -53,6 +53,8 @@ services:
       SEGA_GATEWAY_TOKEN: ${SEGA_GATEWAY_TOKEN:-}
       SEGA_UPDATER_URL: http://updater:8090
       SEGA_UPDATER_TOKEN: ${UPDATER_TOKEN:-}
+      SEGA_APK_GITHUB_REPO: ${SEGA_APK_GITHUB_REPO:-PT-Perkasa-Pilar-Utama/SEGA-HUB}
+      SEGA_GITHUB_TOKEN: ${SEGA_GITHUB_TOKEN:-}
       CODEX_PATH: /usr/local/bin/codex
       CODEX_WORKDIR: /app/work
       HOME: /app/work/cli-home
@@ -67,16 +69,20 @@ services:
   updater:
     image: ghcr.io/pt-perkasa-pilar-utama/sega-updater:${UPDATER_IMAGE_TAG:-latest}
     container_name: sega-hub-updater
-    profiles: ["updater"]
     restart: always
     environment:
       UPDATER_TOKEN: ${UPDATER_TOKEN:-}
-      UPDATER_COMPOSE_FILE: ${COMPOSE_DIR:-.}/docker-compose.yml
-      UPDATER_PROJECT_DIR: ${COMPOSE_DIR:-.}
+      UPDATER_COMPOSE_FILE: ${COMPOSE_DIR:-/compose}/docker-compose.yml
+      UPDATER_PROJECT_DIR: ${COMPOSE_DIR:-/compose}
       UPDATER_ALLOWED_SERVICES: sega,bas-gateway
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${COMPOSE_DIR:-.}:${COMPOSE_DIR:-.}:ro
+      - ${COMPOSE_DIR:-.}:${COMPOSE_DIR:-/compose}:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     networks:
       - sega-net
 
