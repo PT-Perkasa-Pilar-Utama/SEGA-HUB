@@ -1,0 +1,13 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local runtime data, secrets, and backups
+.env
+.env.*
+.codex-home/
+backups/
+work/
+
+# Local development overrides
+docker-compose.local.yml
