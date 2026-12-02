@@ -1,7 +1,6 @@
 services:
   postgres:
     image: timescale/timescaledb-ha:pg16
-    container_name: sega-hub-postgres
     profiles: ["local-db"]
     restart: always
     environment:
@@ -20,7 +19,6 @@ services:
 
   bas-gateway:
     image: ghcr.io/pt-perkasa-pilar-utama/bas-iot-gateway:${BAS_GATEWAY_IMAGE_TAG:-latest}
-    container_name: sega-hub-bas-gateway
     restart: always
     environment:
       BAS_PORT: "8000"
@@ -40,7 +38,6 @@ services:
 
   sega:
     image: ghcr.io/pt-perkasa-pilar-utama/sega:${SEGA_IMAGE_TAG:-latest}
-    container_name: sega-hub-app
     restart: always
     environment:
       PORT: "8080"
@@ -68,7 +65,6 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
-    container_name: sega-hub-nginx
     restart: always
     depends_on:
       - sega
@@ -87,9 +83,10 @@ services:
 
   updater:
     image: ghcr.io/pt-perkasa-pilar-utama/sega-updater:${UPDATER_IMAGE_TAG:-latest}
-    container_name: sega-hub-updater
     restart: always
     environment:
+      # Compose supplies the active project name, including an explicit -p override.
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
       UPDATER_TOKEN: ${UPDATER_TOKEN:-}
       UPDATER_COMPOSE_FILE: ${COMPOSE_DIR:-/compose}/docker-compose.yml
       UPDATER_PROJECT_DIR: ${COMPOSE_DIR:-/compose}
