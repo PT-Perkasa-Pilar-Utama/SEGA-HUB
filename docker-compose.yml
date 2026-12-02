@@ -21,35 +21,35 @@ services:
     image: ghcr.io/pt-perkasa-pilar-utama/bas-iot-gateway:${BAS_GATEWAY_IMAGE_TAG:-latest}
     restart: always
     environment:
-      BAS_PORT: "8000"
-      BAS_DB_PATH: /app/data/gateway.db
-      MQTT_BROKER_HOST: ${MQTT_BROKER_HOST:-host.docker.internal}
-      MQTT_BROKER_PORT: ${MQTT_BROKER_PORT:-1883}
-      SEGA_BASE_URL: http://sega:8080
-      SEGA_GATEWAY_TOKEN: ${SEGA_GATEWAY_TOKEN:-}
+      API_HOST: "0.0.0.0"
+      API_PORT: "8000"
+      MQTT_BROKER_HOST: ${MQTT_BROKER_HOST:?MQTT_BROKER_HOST is required}
+      MQTT_BROKER_PORT: ${MQTT_BROKER_PORT:?MQTT_BROKER_PORT is required}
+      MQTT_USE_TLS: ${MQTT_USE_TLS:?MQTT_USE_TLS is required}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      SEGA_API_URL: http://sega:8080
+      BAS_GATEWAY_API_KEY: ${SEGA_IOT_GATEWAY_API_KEY:?SEGA_IOT_GATEWAY_API_KEY is required}
+      SEGA_API_KEY: ${SEGA_IOT_GATEWAY_API_KEY:?SEGA_IOT_GATEWAY_API_KEY is required}
       BAS_UPDATER_URL: http://updater:8090
       BAS_UPDATER_TOKEN: ${UPDATER_TOKEN:-}
       BAS_PUBLIC_URL: ${BAS_PUBLIC_URL:-/bas-gateway}
       SEGA_PUBLIC_URL: ${SEGA_PUBLIC_URL:-}
-    volumes:
-      - bas_gateway_data:/app/data
     networks:
       - sega-net
 
   sega:
     image: ghcr.io/pt-perkasa-pilar-utama/sega:${SEGA_IMAGE_TAG:-latest}
     restart: always
+    ports:
+      - "${SEGA_HOST_PORT:?SEGA_HOST_PORT is required}:8080"
     environment:
       PORT: "8080"
-      WEB_DIST_DIR: /app/web/dist
-      DATABASE_URL: ${DATABASE_URL:-postgres://sega:sega_local_dev@postgres:5432/sega?sslmode=disable}
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-in-production}
-      AUTH_DISABLED: ${AUTH_DISABLED:-false}
-      DEV_OPEN_ACCESS: ${DEV_OPEN_ACCESS:-false}
-      SEGA_CORS_ALLOWED_ORIGINS: ${SEGA_CORS_ALLOWED_ORIGINS:-http://localhost:8081}
+      SEGA_ENV: ${SEGA_ENV:?SEGA_ENV is required}
+      SEGA_APP_BASE_URL: ${SEGA_APP_BASE_URL:?SEGA_APP_BASE_URL is required}
+      SEGA_DATABASE_URL: ${SEGA_DATABASE_URL:?SEGA_DATABASE_URL is required}
       SEGA_IOT_GATEWAY_URL: ${SEGA_IOT_GATEWAY_URL:-http://bas-gateway:8000}
-      SEGA_GATEWAY_TOKEN: ${SEGA_GATEWAY_TOKEN:-}
-      SEGA_TRUSTED_PROXY_CIDRS: ${SEGA_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      SEGA_IOT_GATEWAY_API_KEY: ${SEGA_IOT_GATEWAY_API_KEY:?SEGA_IOT_GATEWAY_API_KEY is required}
       SEGA_UPDATER_URL: http://updater:8090
       SEGA_UPDATER_TOKEN: ${UPDATER_TOKEN:-}
       SEGA_APK_GITHUB_REPO: ${SEGA_APK_GITHUB_REPO:-PT-Perkasa-Pilar-Utama/SEGA-HUB}
@@ -63,30 +63,11 @@ services:
     networks:
       - sega-net
 
-  nginx:
-    image: nginx:1.27-alpine
-    restart: always
-    depends_on:
-      - sega
-      - bas-gateway
-    ports:
-      - "${SEGA_HOST_PORT:-8081}:80"
-    volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/nginx-healthz"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    networks:
-      - sega-net
-
   updater:
     image: ghcr.io/pt-perkasa-pilar-utama/sega-updater:${UPDATER_IMAGE_TAG:-latest}
     restart: always
     environment:
-      # Compose supplies the active project name, including an explicit -p override.
-      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME is required}
       UPDATER_TOKEN: ${UPDATER_TOKEN:-}
       UPDATER_COMPOSE_FILE: ${COMPOSE_DIR:-/compose}/docker-compose.yml
       UPDATER_PROJECT_DIR: ${COMPOSE_DIR:-/compose}
@@ -104,7 +85,6 @@ services:
 
 volumes:
   postgres_data:
-  bas_gateway_data:
   sega_work:
 
 networks:
