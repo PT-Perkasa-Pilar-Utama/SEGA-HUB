@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           cd web
-          npm ci --prefer-offline --no-audit || npm install
+          npm ci --prefer-offline --no-audit
           npm test
           npm run build
 
@@ -157,7 +157,7 @@ jobs:
         run: |
           set -euo pipefail
           cd web
-          npm ci --prefer-offline --no-audit || npm install
+          npm ci --prefer-offline --no-audit
           npm run build
           npx cap sync android
 

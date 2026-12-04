@@ -1,6 +1,11 @@
+import json
 import subprocess
+import threading
 import unittest
-from updater.server import UpdaterConfig, UpdaterService
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from updater.server import UpdaterConfig, UpdaterService, make_handler
 
 
 class UpdaterServiceTests(unittest.TestCase):
@@ -57,6 +62,39 @@ class UpdaterServiceTests(unittest.TestCase):
                 ["docker", "compose", "-f", "/compose/docker-compose.yml", "up", "-d", "--no-deps", "sega"],
             ],
         )
+
+    def test_handler_fails_closed_without_token_and_rejects_oversized_body(self):
+        cfg = UpdaterConfig()
+        svc = UpdaterService(cfg)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(svc, ""))
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/status?service=sega", timeout=3)
+            self.assertEqual(ctx.exception.code, 401)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        server2 = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(svc, "secret-tok"))
+        port2 = server2.server_address[1]
+        thread2 = threading.Thread(target=server2.serve_forever, daemon=True)
+        thread2.start()
+        try:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port2}/v1/update",
+                data=b"x" * 70000,
+                headers={"Authorization": "Bearer secret-tok", "Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req, timeout=3)
+            self.assertEqual(ctx.exception.code, 413)
+        finally:
+            server2.shutdown()
+            server2.server_close()
 
 
 if __name__ == "__main__":

@@ -6,7 +6,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hmac
 import json
+import logging
 import os
 import re
 import subprocess
@@ -19,6 +21,8 @@ import urllib.request
 
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 TAG_RE = re.compile(r"^(latest|v?\d+\.\d+\.\d+)$")
+MAX_POST_BODY_BYTES = 65536
+logger = logging.getLogger("sega-hub-updater")
 
 
 def parse_semver(tag: str) -> Optional[Tuple[int, int, int]]:
@@ -100,6 +104,7 @@ class UpdaterConfig:
     host: str = "0.0.0.0"
     port: int = 8090
     token: str = ""
+    allow_unauthenticated: bool = False
     compose_file: str = "/compose/docker-compose.yml"
     project_dir: str = "/compose"
     allowed_services: Tuple[str, ...] = ("sega", "bas-gateway")
@@ -124,6 +129,7 @@ class UpdaterConfig:
             host=os.environ.get("UPDATER_HOST", "0.0.0.0"),
             port=int(os.environ.get("UPDATER_PORT", "8090")),
             token=os.environ.get("UPDATER_TOKEN", ""),
+            allow_unauthenticated=os.environ.get("UPDATER_ALLOW_UNAUTHENTICATED", "").strip() == "1",
             compose_file=os.environ.get("UPDATER_COMPOSE_FILE", "/compose/docker-compose.yml"),
             project_dir=os.environ.get("UPDATER_PROJECT_DIR", "/compose"),
             allowed_services=allowed,
@@ -253,10 +259,10 @@ class UpdaterService:
         }
 
 
-def make_handler(service: UpdaterService, token: str):
+def make_handler(service: UpdaterService, token: str, *, allow_unauthenticated: bool = False):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
-            return
+            logger.info("%s - %s", self.address_string(), format % args)
 
         def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
             body = json.dumps(payload).encode("utf-8")
@@ -268,9 +274,10 @@ def make_handler(service: UpdaterService, token: str):
 
         def _authorized(self) -> bool:
             if not token:
-                return True
+                return allow_unauthenticated
             auth = self.headers.get("Authorization", "")
-            return auth == f"Bearer {token}"
+            expected = f"Bearer {token}"
+            return hmac.compare_digest(auth.encode("utf-8"), expected.encode("utf-8"))
 
         def do_GET(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
@@ -298,7 +305,17 @@ def make_handler(service: UpdaterService, token: str):
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"})
                 return
             if parsed.path == "/v1/update":
-                length = int(self.headers.get("Content-Length", "0") or "0")
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid content-length"})
+                    return
+                if length < 0:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid content-length"})
+                    return
+                if length > MAX_POST_BODY_BYTES:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "payload too large"})
+                    return
                 raw = self.rfile.read(length) if length > 0 else b"{}"
                 try:
                     body = json.loads(raw.decode("utf-8"))
@@ -321,9 +338,15 @@ def make_handler(service: UpdaterService, token: str):
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = UpdaterConfig.from_env()
+    if not cfg.token and not cfg.allow_unauthenticated:
+        raise SystemExit("UPDATER_TOKEN is required unless UPDATER_ALLOW_UNAUTHENTICATED=1 is explicitly set")
     svc = UpdaterService(cfg)
-    server = ThreadingHTTPServer((cfg.host, cfg.port), make_handler(svc, cfg.token))
+    server = ThreadingHTTPServer(
+        (cfg.host, cfg.port),
+        make_handler(svc, cfg.token, allow_unauthenticated=cfg.allow_unauthenticated),
+    )
     print(f"SEGA-HUB updater listening on {cfg.host}:{cfg.port}", flush=True)
     server.serve_forever()
 

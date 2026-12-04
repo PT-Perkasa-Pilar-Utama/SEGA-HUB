@@ -93,6 +93,8 @@ jobs:
         id: version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OVERRIDE_VERSION: ${{ inputs.version || '' }}
+          BUMP_TYPE: ${{ inputs.bump || 'patch' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -100,8 +102,8 @@ jobs:
             --owner "PT-Perkasa-Pilar-Utama" \
             --package "bas-iot-gateway" \
             --start-version "0.1.0" \
-            --override-version "${{ inputs.version || '' }}" \
-            --bump "${{ inputs.bump || 'patch' }}"
+            --override-version "$OVERRIDE_VERSION" \
+            --bump "$BUMP_TYPE"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
